@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Citizen Grievance Redressal Portal | SIH 2026</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#f0f7ff',
+                500: '#0284c7',
+                600: '#0369a1',
+                700: '#075985',
+              }
+            },
+            fontFamily: {
+              sans: ['Plus Jakarta Sans', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    
+    <!-- Custom CSS Styles -->
+    <style>
+      .glass-card {
+        background: rgba(15, 23, 42, 0.85);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .pulse-ring {
+        animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      }
+      @keyframes pulse-ring {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+        70% { transform: scale(1.05); box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+      }
+    </style>
+
+    <!-- React 18 & Babel CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+  </head>
+  <body class="bg-slate-950 text-slate-100 antialiased font-sans min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React;
+
+      const LANGUAGES = [
+        { code: 'en', label: 'English', nativeLabel: 'English' },
+        { code: 'hi', label: 'Hindi', nativeLabel: 'हिंदी' },
+        { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
+        { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు' },
+        { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ' },
+        { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी' }
+      ];
+
+      // 1. LanguageSelector Component
+      function LanguageSelector({ currentLanguage, onLanguageChange }) {
+        return (
+          <div className="relative inline-flex items-center">
+            <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-full px-3 py-1.5 shadow-lg backdrop-blur-md hover:border-cyan-500/50 transition-all">
+              <span className="text-cyan-400 text-sm">🌐</span>
+              <select
+                value={currentLanguage}
+                onChange={(e) => onLanguageChange(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-slate-200 cursor-pointer focus:outline-none pr-1"
+                aria-label="Select preferred language"
+              >
+                {LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="bg-slate-900 text-slate-100">
+                    {lang.nativeLabel} ({lang.label})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        );
+      }
+
+      // 2. VoiceRecorder Component
+      function VoiceRecorder({ currentLanguage, onComplaintCreated }) {
+        const [isRecording, setIsRecording] = useState(false);
+        const [recordingTime, setRecordingTime] = useState(0);
+        const [audioBlob, setAudioBlob] = useState(null);
+        const [audioUrl, setAudioUrl] = useState(null);
+        const [textInput, setTextInput] = useState('');
+        const [citizenPhone, setCitizenPhone] = useState('+919876543210');
+        const [location, setLocation] = useState(null);
+        const [isGettingLocation, setIsGettingLocation] = useState(false);
+        const [locationAddress, setLocationAddress] = useState('');
+        const [isSubmitting, setIsSubmitting] = useState(false);
+        const [errorMsg, setErrorMsg] = useState(null);
+
+        const mediaRecorderRef = useRef(null);
+        const audioChunksRef = useRef([]);
+        const timerRef = useRef(null);
+
+        useEffect(() => {
+          handleGetLocation();
+        }, []);
+
+        const handleGetLocation = () => {
+          if (!navigator.geolocation) {
+            setErrorMsg('Geolocation is not supported by your browser.');
+            return;
+          }
+          setIsGettingLocation(true);
+          setErrorMsg(null);
+
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const coords = { lat: parseFloat(pos.coords.latitude.toFixed(6)), long: parseFloat(pos.coords.longitude.toFixed(6)) };
+              setLocation(coords);
+              setLocationAddress(`GPS: ${coords.lat}, ${coords.long}`);
+              setIsGettingLocation(false);
+            },
+            (err) => {
+              const fallback = { lat: 12.9716, long: 77.5946 };
+              setLocation(fallback);
+              setLocationAddress(`Bangalore Center (${fallback.lat}, ${fallback.long})`);
+              setIsGettingLocation(false);
+            },
+            { timeout: 8000 }
+          );
+        };
+
+        const startRecording = async () => {
+          try {
+            setErrorMsg(null);
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mediaRecorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = mediaRecorder;
+            audioChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (e) => {
+              if (e.data.size > 0) audioChunksRef.current.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+              const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+              setAudioBlob(blob);
+              setAudioUrl(URL.createObjectURL(blob));
+            };
+
+            mediaRecorder.start();
+            setIsRecording(true);
+            setRecordingTime(0);
+            timerRef.current = setInterval(() => setRecordingTime(prev => prev + 1), 1000);
+          } catch (err) {
+            setErrorMsg('Microphone access denied or unavailable. Please type your complaint in the text box below.');
+          }
+        };
+
+        const stopRecording = () => {
+          if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            mediaRecorderRef.current.stream.getTracks().forEach(t => t.stop());
+            setIsRecording(false);
+            if (timerRef.current) clearInterval(timerRef.current);
+          }
+        };
+
+        const clearAudio = () => {
+          setAudioBlob(null);
+          setAudioUrl(null);
+          setRecordingTime(0);
+        };
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          if (!audioBlob && (!textInput || !textInput.trim())) {
+            setErrorMsg('Please record a voice clip or type your grievance text.');
+            return;
+          }
+
+          setIsSubmitting(true);
+          setErrorMsg(null);
+
+          try {
+            const formData = new FormData();
+            if (textInput && textInput.trim()) formData.append('text', textInput.trim());
+            if (audioBlob) formData.append('audio', audioBlob, 'grievance.webm');
+            formData.append('citizen_phone', citizenPhone);
+            if (location) {
+              formData.append('lat', location.lat);
+              formData.append('long', location.long);
+            }
+
+            const res = await fetch('http://127.0.0.1:8000/api/complaints', {
+              method: 'POST',
+              body: formData
+            });
+
+            if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.detail || 'Failed to submit grievance.');
+            }
+
+            const data = await res.json();
+            onComplaintCreated(data);
+            clearAudio();
+            setTextInput('');
+          } catch (err) {
+            setErrorMsg(err.message || 'Error connecting to http://127.0.0.1:8000 backend API.');
+          } finally {
+            setIsSubmitting(false);
+          }
+        };
+
+        const formatTime = (secs) => {
+          const m = Math.floor(secs / 60);
+          const s = secs % 60;
+          return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        };
+
+        return (
+          <div className="w-full max-w-xl mx-auto glass-card rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-800">
+            <div className="mb-6">
+              <h2 className="text-2xl font-extrabold text-slate-100 flex items-center gap-2">
+                🎤 File Civic Grievance
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Record your voice in Hindi, Tamil, Telugu, Kannada, Marathi or English — Groq AI will transcribe & route automatically.
+              </p>
+            </div>
+
+            {errorMsg && (
+              <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-rose-300 text-xs flex items-center gap-2">
+                <span>⚠️ {errorMsg}</span>
+              </div>
+            )}
+
+            {/* Voice Recording Button Box */}
+            <div className="flex flex-col items-center justify-center p-8 bg-slate-900/60 rounded-3xl border border-slate-800/80 mb-6 relative">
+              {isRecording ? (
+                <div className="flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={stopRecording}
+                    className="w-24 h-24 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center pulse-ring text-white shadow-xl shadow-rose-900/50 active:scale-95"
+                  >
+                    <span className="text-2xl">⏹</span>
+                  </button>
+                  <div className="mt-4 flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping"></span>
+                    <span className="text-rose-400 font-mono font-bold text-lg">{formatTime(recordingTime)}</span>
+                    <span className="text-slate-400 text-xs">Recording...</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={startRecording}
+                    className="w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 flex items-center justify-center text-white shadow-xl shadow-cyan-950/80 hover:scale-105 active:scale-95 transition-all"
+                  >
+                    <span className="text-4xl">🎙️</span>
+                  </button>
+                  <span className="mt-4 text-sm font-semibold text-slate-200">Tap Mic to Record Voice Complaint</span>
+                  <span className="text-xs text-slate-400 mt-1">Multi-lingual voice capture supported</span>
+                </div>
+              )}
+
+              {audioUrl && !isRecording && (
+                <div className="w-full mt-6 p-3 bg-slate-800/80 rounded-2xl flex items-center justify-between gap-3 border border-slate-700">
+                  <audio src={audioUrl} controls className="h-8 w-full max-w-xs" />
+                  <button type="button" onClick={clearAudio} className="text-xs text-rose-400 hover:underline">Retake</button>
+                </div>
+              )}
+            </div>
+
+            {/* Text Description Box */}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-2 flex items-center justify-between">
+                  <span>📝 Text Description Alternative</span>
+                  <span className="text-slate-400 text-[10px]">(optional if voice recorded)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder="Or type complaint details... (e.g. Hazardous pothole near Trinity Metro Station)"
+                  className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-4 text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-cyan-500 transition-all"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">Citizen Phone</label>
+                  <input
+                    type="text"
+                    value={citizenPhone}
+                    onChange={(e) => setCitizenPhone(e.target.value)}
+                    className="w-full bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">Location Tagging</label>
+                  <button
+                    type="button"
+                    onClick={handleGetLocation}
+                    className="w-full bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-cyan-400 font-medium flex items-center justify-between"
+                  >
+                    <span>📍 {locationAddress || 'Detect Location'}</span>
+                    <span>{isGettingLocation ? '⌛' : '✓'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isSubmitting || (!audioBlob && !textInput.trim())}
+                className="w-full mt-6 py-4 px-6 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-base rounded-2xl shadow-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              >
+                {isSubmitting ? '🤖 Processing via Groq AI...' : '🚀 Submit Grievance Now'}
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      // 3. ComplaintConfirmationCard Component
+      function ComplaintConfirmationCard({ complaint, onTrackClick, onReset }) {
+        const [copied, setCopied] = useState(false);
+
+        const copyCode = () => {
+          navigator.clipboard.writeText(complaint.tracking_id);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        };
+
+        return (
+          <div className="w-full max-w-xl mx-auto glass-card rounded-3xl p-6 sm:p-8 shadow-2xl border border-emerald-500/40 relative overflow-hidden">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl">
+                ✓
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-slate-100">Grievance Registered Successfully!</h3>
+                <p className="text-xs text-slate-400">Categorized & Dispatched via Groq AI Engine</p>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl mb-6 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Unique Tracking ID</span>
+                <span className="text-2xl font-mono font-extrabold text-cyan-400">{complaint.tracking_id}</span>
+              </div>
+              <button onClick={copyCode} className="px-3.5 py-2 bg-slate-800 text-xs font-semibold rounded-xl text-slate-200 hover:bg-slate-700">
+                {copied ? '✓ Copied!' : 'Copy Code'}
+              </button>
+            </div>
+
+            <div className="space-y-3 mb-6 text-sm">
+              <div className="p-4 bg-slate-900/40 rounded-2xl border border-slate-800">
+                <span className="text-xs font-semibold text-slate-400 block mb-1">AI Generated Summary</span>
+                <p className="text-slate-200">{complaint.translated_text || complaint.raw_text}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 bg-slate-900/40 rounded-xl border border-slate-800">
+                  <span className="text-[10px] uppercase text-slate-400 block">Auto-Assigned Dept</span>
+                  <span className="text-xs font-bold text-slate-200">{complaint.department_name || 'Municipal Dept'}</span>
+                </div>
+                <div className="p-3 bg-slate-900/40 rounded-xl border border-slate-800">
+                  <span className="text-[10px] uppercase text-slate-400 block">Urgency Badge</span>
+                  <span className="inline-block px-2 py-0.5 text-xs font-bold rounded bg-amber-500/20 text-amber-300">
+                    {complaint.urgency}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={() => onTrackClick(complaint.tracking_id)}
+                className="w-full py-3.5 px-5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2"
+              >
+                🔍 Track Status Live →
+              </button>
+              <button
+                onClick={onReset}
+                className="w-full sm:w-auto py-3.5 px-5 bg-slate-900 text-slate-300 text-sm font-semibold rounded-xl border border-slate-800 shrink-0"
+              >
+                File Another
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      // 4. TrackerSearchBar Component
+      function TrackerSearchBar({ initialTrackingId = '' }) {
+        const [trackingIdInput, setTrackingIdInput] = useState(initialTrackingId);
+        const [isLoading, setIsLoading] = useState(false);
+        const [trackResult, setTrackResult] = useState(null);
+        const [errorMsg, setErrorMsg] = useState(null);
+
+        const fetchTrackingDetails = async (queryId) => {
+          if (!queryId || !queryId.trim()) return;
+          setIsLoading(true);
+          setErrorMsg(null);
+
+          const cleanId = queryId.trim();
+          const encodedId = encodeURIComponent(cleanId);
+
+          try {
+            const res = await fetch(`http://127.0.0.1:8000/api/complaints/track/${encodedId}`);
+            if (!res.ok) {
+              if (res.status === 404) throw new Error(`Tracking code '${cleanId}' not found.`);
+              throw new Error('Failed to fetch tracking information.');
+            }
+            const data = await res.json();
+            setTrackResult(data);
+          } catch (err) {
+            setErrorMsg(err.message || 'Connection error');
+            setTrackResult(null);
+          } finally {
+            setIsLoading(false);
+          }
+        };
+
+        useEffect(() => {
+          if (initialTrackingId) {
+            setTrackingIdInput(initialTrackingId);
+            fetchTrackingDetails(initialTrackingId);
+          }
+        }, [initialTrackingId]);
+
+        return (
+          <div className="w-full max-w-xl mx-auto space-y-6">
+            <div className="glass-card rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-800">
+              <h2 className="text-2xl font-bold text-slate-100 mb-2">🔍 Track Grievance Status</h2>
+              <p className="text-xs text-slate-400 mb-6">Enter tracking ID (e.g., #GR-2026-3189) to view officer dispatch status.</p>
+
+              <form onSubmit={(e) => { e.preventDefault(); fetchTrackingDetails(trackingIdInput); }} className="flex gap-3">
+                <input
+                  type="text"
+                  value={trackingIdInput}
+                  onChange={(e) => setTrackingIdInput(e.target.value)}
+                  placeholder="e.g. #GR-2026-3189"
+                  className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3.5 text-sm text-slate-100 font-mono font-bold focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isLoading || !trackingIdInput.trim()}
+                  className="px-6 py-3.5 bg-cyan-600 text-white font-bold text-sm rounded-2xl shrink-0"
+                >
+                  {isLoading ? '⌛' : 'Search'}
+                </button>
+              </form>
+
+              {errorMsg && (
+                <div className="mt-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 text-xs">
+                  ⚠️ {errorMsg}
+                </div>
+              )}
+            </div>
+
+            {trackResult && (
+              <div className="glass-card rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-800 space-y-6">
+                <div className="flex justify-between items-center pb-4 border-b border-slate-800">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Tracking Code</span>
+                    <h3 className="text-xl font-mono font-extrabold text-cyan-400">{trackResult.complaint.tracking_id}</h3>
+                  </div>
+                  <span className="px-3 py-1 text-xs font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                    {trackResult.complaint.status}
+                  </span>
+                </div>
+
+                <div className="p-4 bg-slate-900/60 rounded-2xl border border-slate-800 text-xs space-y-1">
+                  <div className="flex justify-between font-semibold text-slate-300">
+                    <span>🏢 {trackResult.complaint.department_name || 'Municipal Department'}</span>
+                    <span className="text-amber-400">{trackResult.complaint.urgency} Urgency</span>
+                  </div>
+                  <p className="text-slate-300 pt-1 text-sm">{trackResult.complaint.translated_text || trackResult.complaint.raw_text}</p>
+                </div>
+
+                {/* Timeline */}
+                <div className="space-y-4 pt-2">
+                  <h4 className="text-xs font-bold uppercase text-slate-400">Status Timeline</h4>
+                  <div className="pl-4 border-l-2 border-slate-800 space-y-4 text-xs">
+                    <div className="relative">
+                      <span className="absolute -left-[21px] top-0 w-3 h-3 rounded-full bg-emerald-500"></span>
+                      <span className="font-bold text-slate-200">1. PENDING - Grievance Registered</span>
+                      <p className="text-slate-400">Filed & routed via Groq AI Engine</p>
+                    </div>
+                    <div className="relative">
+                      <span className={`absolute -left-[21px] top-0 w-3 h-3 rounded-full ${trackResult.complaint.status === 'IN_PROGRESS' || trackResult.complaint.status === 'RESOLVED' ? 'bg-cyan-500 animate-pulse' : 'bg-slate-700'}`}></span>
+                      <span className="font-bold text-slate-200">2. IN_PROGRESS - Field Officer Dispatched</span>
+                      <p className="text-slate-400">Remediation work under execution</p>
+                    </div>
+                    <div className="relative">
+                      <span className={`absolute -left-[21px] top-0 w-3 h-3 rounded-full ${trackResult.complaint.status === 'RESOLVED' ? 'bg-emerald-500' : 'bg-slate-700'}`}></span>
+                      <span className="font-bold text-slate-200">3. RESOLVED - Work Verification & Closure</span>
+                      <p className="text-slate-400">Inspected and verified</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      // App Main Layout
+      function App() {
+        const [currentLanguage, setCurrentLanguage] = useState('en');
+        const [activeTab, setActiveTab] = useState('submit');
+        const [createdComplaint, setCreatedComplaint] = useState(null);
+        const [trackQueryId, setTrackQueryId] = useState('');
+
+        const handleTrackClick = (trackingId) => {
+          setTrackQueryId(trackingId);
+          setActiveTab('track');
+        };
+
+        return (
+          <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between selection:bg-cyan-500 selection:text-slate-950">
+            <header className="sticky top-0 z-50 glass-card border-b border-slate-800/80 px-4 sm:px-8 py-4 backdrop-blur-xl">
+              <div className="max-w-6xl mx-auto flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white text-xl shadow-lg shadow-cyan-500/25">
+                    🏛️
+                  </div>
+                  <div>
+                    <h1 className="text-base sm:text-lg font-extrabold text-slate-100 flex items-center gap-2">
+                      Civic Redressal Gateway
+                      <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+                        ⚡ Groq AI
+                      </span>
+                    </h1>
+                    <p className="text-[11px] text-slate-400 font-medium">Smart City Municipal Governance Platform</p>
+                  </div>
+                </div>
+
+                <LanguageSelector currentLanguage={currentLanguage} onLanguageChange={setCurrentLanguage} />
+              </div>
+            </header>
+
+            <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col items-center">
+              <div className="flex items-center bg-slate-900/90 border border-slate-800 p-1.5 rounded-2xl shadow-xl mb-8">
+                <button
+                  onClick={() => setActiveTab('submit')}
+                  className={`px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                    activeTab === 'submit' ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  🎙️ File Grievance
+                </button>
+                <button
+                  onClick={() => setActiveTab('track')}
+                  className={`px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                    activeTab === 'track' ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  🔍 Track Status
+                </button>
+              </div>
+
+              {activeTab === 'submit' ? (
+                createdComplaint ? (
+                  <ComplaintConfirmationCard
+                    complaint={createdComplaint}
+                    onTrackClick={handleTrackClick}
+                    onReset={() => setCreatedComplaint(null)}
+                  />
+                ) : (
+                  <VoiceRecorder
+                    currentLanguage={currentLanguage}
+                    onComplaintCreated={setCreatedComplaint}
+                  />
+                )
+              ) : (
+                <TrackerSearchBar initialTrackingId={trackQueryId} />
+              )}
+            </main>
+
+            <footer className="border-t border-slate-800/80 py-6 text-center text-xs text-slate-500 bg-slate-950">
+              Official SIH Civic Grievance Portal — Secured by Supabase & Groq AI
+            </footer>
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+  </body>
+</html>
